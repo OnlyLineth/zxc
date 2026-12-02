@@ -203,7 +203,7 @@ public class WorldEditScreen extends Screen {
      * Screen.render() вызовет этот метод самостоятельно.
      */
     @Override
-    protected void renderBackground(
+    public void renderBackground(
             GuiGraphics graphics,
             int mouseX,
             int mouseY,
