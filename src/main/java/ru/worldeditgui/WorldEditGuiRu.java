@@ -12,6 +12,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
 public class WorldEditGuiRu implements ClientModInitializer {
+
     private static final String MOD_ID = "worldedit_gui_ru";
 
     private static final KeyMapping.Category KEY_CATEGORY =
@@ -23,6 +24,7 @@ public class WorldEditGuiRu implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+
         openMenuKey = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(
                         "key.worldedit_gui_ru.open",
@@ -57,6 +59,7 @@ public class WorldEditGuiRu implements ClientModInitializer {
                                                             new WorldEditScreen()
                                                     )
                                             );
+
                                             return 1;
                                         })
                         )
@@ -64,6 +67,7 @@ public class WorldEditGuiRu implements ClientModInitializer {
     }
 
     public static void runWorldEdit(String command) {
+
         Minecraft client = Minecraft.getInstance();
 
         if (client.player == null
@@ -78,19 +82,19 @@ public class WorldEditGuiRu implements ClientModInitializer {
             return;
         }
 
-        while (normalized.startsWith("/")) {
+        if (normalized.startsWith("//")) {
+            normalized = normalized.substring(2).trim();
+        } else if (normalized.startsWith("/")) {
             normalized = normalized.substring(1).trim();
         }
 
-        if (normalized.isEmpty()) {
-            return;
+        if (!normalized.isEmpty()) {
+            client.getConnection().sendCommand("/" + normalized);
         }
-
-        // Отправляем именно команду, а не обычное сообщение чата.
-        client.getConnection().sendChatCommand("/" + normalized);
     }
 
     public static void runWorldEditChat(String command) {
+
         Minecraft client = Minecraft.getInstance();
 
         if (client.player == null
