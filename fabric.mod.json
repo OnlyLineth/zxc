@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "worldedit_gui_ru",
+  "version": "${version}",
+  "name": "WorldEdit GUI RU",
+  "description": "Русский графический интерфейс управления WorldEdit.",
+  "authors": ["WorldEdit GUI RU"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["ru.worldeditgui.WorldEditGuiRu"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "worldedit": "*"
+  }
+}
