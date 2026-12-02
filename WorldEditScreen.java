@@ -13,7 +13,16 @@ import java.util.Map;
 
 public class WorldEditScreen extends Screen {
 
-    private static final Map<String, List<Action>> PAGES = new LinkedHashMap<>();
+    private static final int BACKGROUND = 0xFF17191E;
+    private static final int PANEL = 0xFF20232A;
+    private static final int PANEL_INNER = 0xFF252831;
+    private static final int BORDER = 0xFF343842;
+    private static final int ACCENT = 0xFF9674C8;
+    private static final int TEXT = 0xFFF0F0F4;
+    private static final int MUTED = 0xFFA5A8B2;
+
+    private static final Map<String, List<Action>> PAGES =
+            new LinkedHashMap<>();
 
     static {
         PAGES.put("Выделение", List.of(
@@ -112,28 +121,29 @@ public class WorldEditScreen extends Screen {
     @Override
     protected void init() {
         int left = 14;
-        int top = 38;
+        int top = 58;
         int navWidth = 116;
         int gap = 4;
-        int navHeight = 20;
+        int navHeight = 22;
+
         int i = 0;
 
         for (String page : PAGES.keySet()) {
             int y = top + i * (navHeight + gap);
 
-            addRenderableWidget(Button.builder(
-                    Component.literal(page),
-                    b -> {
+            addRenderableWidget(
+                    Button.builder(Component.literal(page), button -> {
                         selectedPage = page;
                         rebuildWidgets();
-                    }
-            ).bounds(left, y, navWidth, navHeight).build());
+                    }).bounds(left, y, navWidth, navHeight).build()
+            );
 
             i++;
         }
 
         int contentX = 142;
         int contentWidth = Math.max(130, this.width - contentX - 18);
+
         int columns = contentWidth >= 500 ? 2 : 1;
         int buttonWidth = (contentWidth - (columns - 1) * 8) / columns;
 
@@ -144,12 +154,13 @@ public class WorldEditScreen extends Screen {
             int line = row / columns;
 
             int x = contentX + col * (buttonWidth + 8);
-            int y = 44 + line * 27;
+            int y = 76 + line * 29;
 
-            addRenderableWidget(Button.builder(
-                    Component.literal(action.label),
-                    b -> WorldEditGuiRu.runWorldEdit(action.command)
-            ).bounds(x, y, buttonWidth, 22).build());
+            addRenderableWidget(
+                    Button.builder(Component.literal(action.label), button ->
+                            WorldEditGuiRu.runWorldEdit(action.command)
+                    ).bounds(x, y, buttonWidth, 23).build()
+            );
 
             row++;
         }
@@ -163,37 +174,90 @@ public class WorldEditScreen extends Screen {
                 Component.literal("Команда")
         );
 
-        commandBox.setHint(Component.literal("Например: set stone"));
+        commandBox.setHint(
+                Component.literal("Например: set stone")
+        );
+
         addRenderableWidget(commandBox);
 
-        addRenderableWidget(Button.builder(
-                Component.literal("Выполнить"),
-                b -> {
+        addRenderableWidget(
+                Button.builder(Component.literal("Выполнить"), button -> {
                     String command = commandBox.getValue().trim();
 
                     if (!command.isEmpty()) {
                         WorldEditGuiRu.runWorldEdit(command);
                         commandBox.setValue("");
                     }
-                }
-        ).bounds(this.width - 120, this.height - 42, 104, 20).build());
+                }).bounds(this.width - 120, this.height - 42, 104, 20).build()
+        );
 
-        addRenderableWidget(Button.builder(
-                Component.literal("Закрыть"),
-                b -> onClose()
-        ).bounds(this.width - 92, 12, 76, 20).build());
+        addRenderableWidget(
+                Button.builder(Component.literal("Закрыть"), button ->
+                        onClose()
+                ).bounds(this.width - 92, 12, 76, 20).build()
+        );
     }
 
-    // Отключаем стандартное размытие Minecraft.
-    // Это предотвращает ошибку "Can only blur once per frame".
+    /*
+     * Собственный фон без размытия.
+     * Screen.render() вызовет этот метод самостоятельно.
+     */
     @Override
-    public void renderBackground(
+    protected void renderBackground(
             GuiGraphics graphics,
             int mouseX,
             int mouseY,
             float delta
     ) {
-        // Пустой метод: собственный фон рисуется в render().
+        graphics.fill(0, 0, this.width, this.height, BACKGROUND);
+
+        // Основная панель
+        graphics.fill(
+                6, 6,
+                this.width - 6, this.height - 6,
+                PANEL
+        );
+
+        // Боковая панель категорий
+        graphics.fill(
+                10, 48,
+                134, this.height - 52,
+                PANEL_INNER
+        );
+
+        // Правая рабочая область
+        graphics.fill(
+                138, 48,
+                this.width - 10, this.height - 52,
+                PANEL_INNER
+        );
+
+        // Нижняя область команд
+        graphics.fill(
+                138, this.height - 50,
+                this.width - 10, this.height - 10,
+                PANEL
+        );
+
+        // Фиолетовый декоративный акцент
+        graphics.fill(
+                10, 6,
+                this.width - 10, 8,
+                ACCENT
+        );
+
+        // Разделители
+        graphics.fill(
+                134, 48,
+                135, this.height - 52,
+                BORDER
+        );
+
+        graphics.fill(
+                138, this.height - 50,
+                this.width - 10, this.height - 49,
+                BORDER
+        );
     }
 
     @Override
@@ -203,63 +267,41 @@ public class WorldEditScreen extends Screen {
             int mouseY,
             float delta
     ) {
-        // Основной графитовый фон.
-        graphics.fill(0, 0, width, height, 0xFF17191E);
-
-        // Верхняя панель.
-        graphics.fill(0, 0, width, 35, 0xFF22242B);
-
-        // Тонкая фиолетовая линия.
-        graphics.fill(0, 34, width, 35, 0xFF9674C8);
-
-        // Левая панель категорий.
-        graphics.fill(8, 38, 134, height - 50, 0xFF22242B);
-
-        // Основная область.
-        graphics.fill(138, 38, width - 8, height - 50, 0xFF1D2026);
-
-        // Нижняя панель команд.
-        graphics.fill(8, height - 48, width - 8, height - 8, 0xFF252831);
-
-        // Заголовок.
-        graphics.drawString(
-                font,
-                "WorldEdit GUI RU",
-                14,
-                13,
-                0xFFE6E6EB
-        );
-
-        // Небольшой фиолетовый индикатор.
-        graphics.fill(14, 29, 48, 31, 0xFF9674C8);
-
-        // Заголовки разделов.
-        graphics.drawString(
-                font,
-                "Категории",
-                14,
-                22,
-                0xFFAAAEB8
-        );
-
-        graphics.drawString(
-                font,
-                selectedPage,
-                148,
-                27,
-                0xFFE6E6EB
-        );
-
-        graphics.drawString(
-                font,
-                "Команда //",
-                142,
-                height - 56,
-                0xFFAAAEB8
-        );
-
-        // Отрисовка виджетов.
+        // Важно: не вызываем renderBackground() вручную!
+        // super.render() выполнит отрисовку фона один раз.
         super.render(graphics, mouseX, mouseY, delta);
+
+        graphics.drawCenteredString(
+                font,
+                Component.literal("WORLD EDIT GUI"),
+                this.width / 2,
+                19,
+                TEXT
+        );
+
+        graphics.drawString(
+                font,
+                Component.literal("КАТЕГОРИИ"),
+                16,
+                35,
+                MUTED
+        );
+
+        graphics.drawString(
+                font,
+                Component.literal(selectedPage),
+                144,
+                55,
+                ACCENT
+        );
+
+        graphics.drawString(
+                font,
+                Component.literal("КОМАНДА //"),
+                142,
+                this.height - 56,
+                MUTED
+        );
     }
 
     @Override
