@@ -3,6 +3,9 @@ package ru.worldeditgui;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
@@ -13,7 +16,7 @@ import java.util.Map;
 
 public class WorldEditScreen extends Screen {
 
-    // Палитра: преимущественно нейтральные цвета
+    // Палитра
     private static final int BACKGROUND = 0xFF17181C;
     private static final int PANEL = 0xFF202127;
     private static final int PANEL_LIGHT = 0xFF292B32;
@@ -121,7 +124,8 @@ public class WorldEditScreen extends Screen {
     private boolean commandFocused = false;
 
     private final List<ClickArea> clickAreas = new ArrayList<>();
-    private final Map<String, Float> hoverAnimations = new LinkedHashMap<>();
+    private final Map<String, Float> hoverAnimations =
+            new LinkedHashMap<>();
 
     private long openedAt;
     private long pageChangedAt;
@@ -228,7 +232,7 @@ public class WorldEditScreen extends Screen {
                 now
         );
 
-        addClickArea(closeX, closeY, 22, 22, () -> onClose());
+        addClickArea(closeX, closeY, 22, 22, this::onClose);
 
         // Боковая панель
         int sidebarX = 20;
@@ -298,7 +302,7 @@ public class WorldEditScreen extends Screen {
                 alpha(BORDER, appearance)
         );
 
-        // Заголовок выбранной категории
+        // Заголовок категории
         int contentX = 184;
 
         graphics.drawString(
@@ -367,7 +371,7 @@ public class WorldEditScreen extends Screen {
             );
         }
 
-        // Нижняя панель ввода команды
+        // Нижняя панель
         int footerY = height - 66;
 
         graphics.fill(
@@ -648,14 +652,10 @@ public class WorldEditScreen extends Screen {
                 alpha(background, opacity)
         );
 
-        String visibleText = commandText;
-
-        if (visibleText.isEmpty()) {
-            visibleText = "Например: set stone";
-
+        if (commandText.isEmpty()) {
             graphics.drawString(
                     font,
-                    visibleText,
+                    "Например: set stone",
                     x + 9,
                     y + 9,
                     alpha(TEXT_SECONDARY, opacity)
@@ -663,7 +663,7 @@ public class WorldEditScreen extends Screen {
         } else {
             graphics.drawString(
                     font,
-                    visibleText,
+                    commandText,
                     x + 9,
                     y + 9,
                     alpha(TEXT, opacity)
@@ -691,7 +691,6 @@ public class WorldEditScreen extends Screen {
 
     private float animateHover(String id, boolean hovered) {
         float current = hoverAnimations.getOrDefault(id, 0.0f);
-
         float target = hovered ? 1.0f : 0.0f;
 
         float speed = 0.24f;
@@ -708,7 +707,9 @@ public class WorldEditScreen extends Screen {
     }
 
     private int alpha(int color, float opacity) {
-        int a = (int) (Math.max(0, Math.min(1, opacity)) * 255);
+        int a = (int) (
+                Math.max(0, Math.min(1, opacity)) * 255
+        );
 
         return (a << 24) | (color & 0x00FFFFFF);
     }
@@ -752,7 +753,9 @@ public class WorldEditScreen extends Screen {
             int h,
             Runnable action
     ) {
-        clickAreas.add(new ClickArea(x, y, w, h, action));
+        clickAreas.add(
+                new ClickArea(x, y, w, h, action)
+        );
     }
 
     private void executeCommand() {
@@ -760,21 +763,25 @@ public class WorldEditScreen extends Screen {
 
         if (!command.isEmpty()) {
             WorldEditGuiRu.runWorldEdit(command);
+
             commandText = "";
             cursorPosition = 0;
             commandFocused = false;
         }
     }
 
+    // Minecraft 1.21.11: обработка клика мышью
     @Override
     public boolean mouseClicked(
-            double mouseX,
-            double mouseY,
-            int button
+            MouseButtonEvent event,
+            boolean doubled
     ) {
-        if (button != 0) {
-            return false;
+        if (event.button() != GLFW.GLFW_MOUSE_BUTTON_1) {
+            return super.mouseClicked(event, doubled);
         }
+
+        double mouseX = event.x();
+        double mouseY = event.y();
 
         for (ClickArea area : clickAreas) {
             if (inside(
@@ -791,22 +798,22 @@ public class WorldEditScreen extends Screen {
         }
 
         commandFocused = false;
-        return true;
+
+        return super.mouseClicked(event, doubled);
     }
 
+    // Minecraft 1.21.11: обработка клавиш
     @Override
-    public boolean keyPressed(
-            int keyCode,
-            int scanCode,
-            int modifiers
-    ) {
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
+
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
             return true;
         }
 
         if (!commandFocused) {
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return super.keyPressed(event);
         }
 
         if (keyCode == GLFW.GLFW_KEY_ENTER
@@ -817,19 +824,23 @@ public class WorldEditScreen extends Screen {
 
         if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
             if (cursorPosition > 0) {
-                commandText = commandText.substring(0, cursorPosition - 1)
+                commandText =
+                        commandText.substring(0, cursorPosition - 1)
                         + commandText.substring(cursorPosition);
 
                 cursorPosition--;
             }
+
             return true;
         }
 
         if (keyCode == GLFW.GLFW_KEY_DELETE) {
             if (cursorPosition < commandText.length()) {
-                commandText = commandText.substring(0, cursorPosition)
+                commandText =
+                        commandText.substring(0, cursorPosition)
                         + commandText.substring(cursorPosition + 1);
             }
+
             return true;
         }
 
@@ -843,6 +854,7 @@ public class WorldEditScreen extends Screen {
                     commandText.length(),
                     cursorPosition + 1
             );
+
             return true;
         }
 
@@ -856,23 +868,32 @@ public class WorldEditScreen extends Screen {
             return true;
         }
 
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
+    // Minecraft 1.21.11: ввод символов
     @Override
-    public boolean charTyped(char codePoint, int modifiers) {
+    public boolean charTyped(CharacterEvent event) {
         if (!commandFocused) {
-            return super.charTyped(codePoint, modifiers);
+            return super.charTyped(event);
         }
+
+        int codePoint = event.codepoint();
 
         if (!Character.isISOControl(codePoint)
                 && commandText.length() < 256) {
 
-            commandText = commandText.substring(0, cursorPosition)
-                    + codePoint
+            String character = new String(
+                    Character.toChars(codePoint)
+            );
+
+            commandText =
+                    commandText.substring(0, cursorPosition)
+                    + character
                     + commandText.substring(cursorPosition);
 
-            cursorPosition++;
+            cursorPosition += character.length();
+
             return true;
         }
 
@@ -884,7 +905,10 @@ public class WorldEditScreen extends Screen {
         return false;
     }
 
-    private record Action(String label, String command) {}
+    private record Action(
+            String label,
+            String command
+    ) {}
 
     private record ClickArea(
             int x,
