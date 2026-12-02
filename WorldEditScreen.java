@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 public class WorldEditScreen extends Screen {
+
     private static final Map<String, List<Action>> PAGES = new LinkedHashMap<>();
 
     static {
@@ -183,6 +184,18 @@ public class WorldEditScreen extends Screen {
         ).bounds(this.width - 92, 12, 76, 20).build());
     }
 
+    // Отключаем стандартное размытие Minecraft.
+    // Это предотвращает ошибку "Can only blur once per frame".
+    @Override
+    public void renderBackground(
+            GuiGraphics graphics,
+            int mouseX,
+            int mouseY,
+            float delta
+    ) {
+        // Пустой метод: собственный фон рисуется в render().
+    }
+
     @Override
     public void render(
             GuiGraphics graphics,
@@ -191,7 +204,6 @@ public class WorldEditScreen extends Screen {
             float delta
     ) {
         // Основной графитовый фон.
-        // renderBackground не вызывается, чтобы избежать повторного blur.
         graphics.fill(0, 0, width, height, 0xFF17191E);
 
         // Верхняя панель.
@@ -246,7 +258,7 @@ public class WorldEditScreen extends Screen {
                 0xFFAAAEB8
         );
 
-        // Отрисовка кнопок и поля ввода поверх фона.
+        // Отрисовка виджетов.
         super.render(graphics, mouseX, mouseY, delta);
     }
 
