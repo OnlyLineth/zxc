@@ -2,17 +2,30 @@
 package ru.worldeditgui;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 public class WorldEditScreen extends Screen {
-    private static final Map<String, List<Action>> PAGES = new LinkedHashMap<>();
+
+    // Палитра: преимущественно нейтральные цвета
+    private static final int BACKGROUND = 0xFF17181C;
+    private static final int PANEL = 0xFF202127;
+    private static final int PANEL_LIGHT = 0xFF292B32;
+    private static final int PANEL_HOVER = 0xFF343640;
+    private static final int BORDER = 0xFF383A43;
+    private static final int TEXT = 0xFFE7E7EB;
+    private static final int TEXT_SECONDARY = 0xFF9698A2;
+    private static final int PURPLE = 0xFF8875B5;
+    private static final int PURPLE_DARK = 0xFF51436F;
+
+    private static final Map<String, List<Action>> PAGES =
+            new LinkedHashMap<>();
 
     static {
         PAGES.put("Выделение", List.of(
@@ -102,93 +115,768 @@ public class WorldEditScreen extends Screen {
     }
 
     private String selectedPage = "Выделение";
-    private EditBox commandBox;
+
+    private String commandText = "";
+    private int cursorPosition = 0;
+    private boolean commandFocused = false;
+
+    private final List<ClickArea> clickAreas = new ArrayList<>();
+    private final Map<String, Float> hoverAnimations = new LinkedHashMap<>();
+
+    private long openedAt;
+    private long pageChangedAt;
+    private long lastFrameAt;
 
     public WorldEditScreen() {
         super(Component.literal("WorldEdit GUI RU"));
+
+        openedAt = System.currentTimeMillis();
+        pageChangedAt = openedAt;
+        lastFrameAt = System.nanoTime();
     }
 
     @Override
-    protected void init() {
-        int left = 14;
-        int top = 38;
-        int navWidth = 116;
-        int gap = 4;
-        int navHeight = 20;
-        int i = 0;
+    public void render(
+            GuiGraphics graphics,
+            int mouseX,
+            int mouseY,
+            float delta
+    ) {
+        long now = System.currentTimeMillis();
+        long nanoNow = System.nanoTime();
+
+        float frameTime = Math.min(
+                0.05f,
+                (nanoNow - lastFrameAt) / 1_000_000_000f
+        );
+
+        lastFrameAt = nanoNow;
+
+        float appearance = Math.min(
+                1.0f,
+                (now - openedAt) / 260.0f
+        );
+
+        float pageAppearance = Math.min(
+                1.0f,
+                (now - pageChangedAt) / 180.0f
+        );
+
+        clickAreas.clear();
+
+        // Фон
+        graphics.fill(0, 0, width, height, BACKGROUND);
+
+        // Основная панель
+        int panelX = 12;
+        int panelY = 10;
+        int panelWidth = width - 24;
+        int panelHeight = height - 20;
+
+        drawPanel(
+                graphics,
+                panelX,
+                panelY,
+                panelWidth,
+                panelHeight,
+                PANEL,
+                BORDER,
+                appearance
+        );
+
+        // Верхняя панель
+        graphics.fill(
+                panelX + 1,
+                panelY + 1,
+                panelX + panelWidth - 1,
+                panelY + 52,
+                alpha(PANEL_LIGHT, appearance)
+        );
+
+        graphics.drawString(
+                font,
+                "WORLD EDIT",
+                27,
+                22,
+                alpha(TEXT, appearance)
+        );
+
+        graphics.drawString(
+                font,
+                "GUI RU  /  BUILDER TOOLS",
+                27,
+                36,
+                alpha(TEXT_SECONDARY, appearance)
+        );
+
+        // Кнопка закрытия
+        int closeX = width - 43;
+        int closeY = 20;
+
+        drawButton(
+                graphics,
+                "close",
+                closeX,
+                closeY,
+                22,
+                22,
+                "×",
+                mouseX,
+                mouseY,
+                false,
+                appearance,
+                now
+        );
+
+        addClickArea(closeX, closeY, 22, 22, () -> onClose());
+
+        // Боковая панель
+        int sidebarX = 20;
+        int sidebarY = 72;
+        int sidebarWidth = 136;
+
+        graphics.drawString(
+                font,
+                "РАЗДЕЛЫ",
+                sidebarX + 7,
+                sidebarY - 13,
+                alpha(TEXT_SECONDARY, appearance)
+        );
+
+        int navY = sidebarY;
 
         for (String page : PAGES.keySet()) {
-            int y = top + i * (navHeight + gap);
+            boolean active = selectedPage.equals(page);
 
-            addRenderableWidget(Button.builder(Component.literal(page), b -> {
-                selectedPage = page;
-                rebuildWidgets();
-            }).bounds(left, y, navWidth, navHeight).build());
+            drawButton(
+                    graphics,
+                    "nav_" + page,
+                    sidebarX,
+                    navY,
+                    sidebarWidth,
+                    27,
+                    page,
+                    mouseX,
+                    mouseY,
+                    active,
+                    appearance,
+                    now
+            );
 
-            i++;
+            if (active) {
+                graphics.fill(
+                        sidebarX,
+                        navY + 5,
+                        sidebarX + 3,
+                        navY + 22,
+                        alpha(PURPLE, appearance)
+                );
+            }
+
+            addClickArea(
+                    sidebarX,
+                    navY,
+                    sidebarWidth,
+                    27,
+                    () -> {
+                        if (!selectedPage.equals(page)) {
+                            selectedPage = page;
+                            pageChangedAt = System.currentTimeMillis();
+                        }
+                    }
+            );
+
+            navY += 32;
         }
 
-        int contentX = 142;
-        int contentWidth = Math.max(130, this.width - contentX - 18);
-        int columns = contentWidth >= 500 ? 2 : 1;
-        int buttonWidth = (contentWidth - (columns - 1) * 8) / columns;
-        int row = 0;
-
-        for (Action action : PAGES.get(selectedPage)) {
-            int col = row % columns;
-            int line = row / columns;
-            int x = contentX + col * (buttonWidth + 8);
-            int y = 44 + line * 27;
-
-            addRenderableWidget(Button.builder(Component.literal(action.label), b ->
-                    WorldEditGuiRu.runWorldEdit(action.command)
-            ).bounds(x, y, buttonWidth, 22).build());
-
-            row++;
-        }
-
-        commandBox = new EditBox(
-                font,
-                142,
-                this.height - 42,
-                Math.max(150, this.width - 270),
-                20,
-                Component.literal("Команда")
+        // Разделитель
+        graphics.fill(
+                166,
+                68,
+                167,
+                height - 78,
+                alpha(BORDER, appearance)
         );
 
-        commandBox.setHint(Component.literal("Например: set stone"));
-        addRenderableWidget(commandBox);
+        // Заголовок выбранной категории
+        int contentX = 184;
 
-        addRenderableWidget(Button.builder(Component.literal("Выполнить"), b -> {
-            String command = commandBox.getValue().trim();
+        graphics.drawString(
+                font,
+                selectedPage,
+                contentX,
+                65,
+                alpha(TEXT, appearance)
+        );
 
-            if (!command.isEmpty()) {
-                WorldEditGuiRu.runWorldEdit(command);
-            }
-        }).bounds(this.width - 120, this.height - 42, 104, 20).build());
+        graphics.drawString(
+                font,
+                "Выберите действие",
+                contentX,
+                79,
+                alpha(TEXT_SECONDARY, appearance)
+        );
 
-        addRenderableWidget(Button.builder(Component.literal("Закрыть"), b -> onClose())
-                .bounds(this.width - 92, 12, 76, 20)
-                .build());
+        // Карточки команд
+        int contentWidth = width - contentX - 25;
+
+        int columns = contentWidth >= 440 ? 2 : 1;
+        int gap = 10;
+
+        int cardWidth = (
+                contentWidth - (columns - 1) * gap
+        ) / columns;
+
+        int cardHeight = 42;
+        int cardGap = 9;
+
+        List<Action> actions = PAGES.get(selectedPage);
+
+        for (int i = 0; i < actions.size(); i++) {
+            Action action = actions.get(i);
+
+            int col = i % columns;
+            int row = i / columns;
+
+            int x = contentX + col * (cardWidth + gap);
+            int y = 105 + row * (cardHeight + cardGap);
+
+            float cardAlpha = appearance * pageAppearance;
+
+            drawCard(
+                    graphics,
+                    "card_" + i,
+                    x,
+                    y,
+                    cardWidth,
+                    cardHeight,
+                    action.label,
+                    action.command,
+                    mouseX,
+                    mouseY,
+                    cardAlpha,
+                    now
+            );
+
+            addClickArea(
+                    x,
+                    y,
+                    cardWidth,
+                    cardHeight,
+                    () -> WorldEditGuiRu.runWorldEdit(action.command)
+            );
+        }
+
+        // Нижняя панель ввода команды
+        int footerY = height - 66;
+
+        graphics.fill(
+                180,
+                footerY - 10,
+                width - 20,
+                footerY - 9,
+                alpha(BORDER, appearance)
+        );
+
+        graphics.drawString(
+                font,
+                "СВОЯ КОМАНДА",
+                184,
+                footerY - 2,
+                alpha(TEXT_SECONDARY, appearance)
+        );
+
+        int inputX = 184;
+        int inputY = footerY + 13;
+        int inputWidth = width - inputX - 135;
+        int inputHeight = 27;
+
+        drawInput(
+                graphics,
+                inputX,
+                inputY,
+                inputWidth,
+                inputHeight,
+                mouseX,
+                mouseY,
+                appearance,
+                now
+        );
+
+        addClickArea(
+                inputX,
+                inputY,
+                inputWidth,
+                inputHeight,
+                () -> commandFocused = true
+        );
+
+        int executeX = width - 125;
+
+        drawButton(
+                graphics,
+                "execute",
+                executeX,
+                inputY,
+                105,
+                inputHeight,
+                "Выполнить",
+                mouseX,
+                mouseY,
+                true,
+                appearance,
+                now
+        );
+
+        addClickArea(
+                executeX,
+                inputY,
+                105,
+                inputHeight,
+                this::executeCommand
+        );
+
+        graphics.drawString(
+                font,
+                "WorldEdit GUI RU",
+                25,
+                height - 24,
+                alpha(TEXT_SECONDARY, appearance)
+        );
+
+        graphics.drawString(
+                font,
+                "G  /  ОТКРЫТЬ МЕНЮ",
+                width - 150,
+                height - 24,
+                alpha(TEXT_SECONDARY, appearance)
+        );
+    }
+
+    private void drawPanel(
+            GuiGraphics graphics,
+            int x,
+            int y,
+            int w,
+            int h,
+            int fill,
+            int border,
+            float opacity
+    ) {
+        graphics.fill(
+                x,
+                y,
+                x + w,
+                y + h,
+                alpha(border, opacity)
+        );
+
+        graphics.fill(
+                x + 1,
+                y + 1,
+                x + w - 1,
+                y + h - 1,
+                alpha(fill, opacity)
+        );
+    }
+
+    private void drawButton(
+            GuiGraphics graphics,
+            String id,
+            int x,
+            int y,
+            int w,
+            int h,
+            String label,
+            int mouseX,
+            int mouseY,
+            boolean active,
+            float opacity,
+            long now
+    ) {
+        boolean hovered = inside(mouseX, mouseY, x, y, w, h);
+
+        float hover = animateHover(id, hovered);
+
+        int background = active
+                ? PANEL_HOVER
+                : PANEL_LIGHT;
+
+        if (hover > 0) {
+            background = active
+                    ? blend(PANEL_HOVER, PURPLE_DARK, hover * 0.35f)
+                    : blend(PANEL_LIGHT, PANEL_HOVER, hover);
+        }
+
+        graphics.fill(
+                x,
+                y,
+                x + w,
+                y + h,
+                alpha(BORDER, opacity)
+        );
+
+        graphics.fill(
+                x + 1,
+                y + 1,
+                x + w - 1,
+                y + h - 1,
+                alpha(background, opacity)
+        );
+
+        int textColor = active || hovered
+                ? TEXT
+                : TEXT_SECONDARY;
+
+        graphics.drawString(
+                font,
+                label,
+                x + 10,
+                y + (h - 8) / 2,
+                alpha(textColor, opacity)
+        );
+
+        if (active) {
+            graphics.fill(
+                    x + 1,
+                    y + 1,
+                    x + 3,
+                    y + h - 1,
+                    alpha(PURPLE, opacity)
+            );
+        }
+    }
+
+    private void drawCard(
+            GuiGraphics graphics,
+            String id,
+            int x,
+            int y,
+            int w,
+            int h,
+            String label,
+            String command,
+            int mouseX,
+            int mouseY,
+            float opacity,
+            long now
+    ) {
+        boolean hovered = inside(mouseX, mouseY, x, y, w, h);
+        float hover = animateHover(id, hovered);
+
+        int background = blend(
+                PANEL_LIGHT,
+                PANEL_HOVER,
+                hover
+        );
+
+        graphics.fill(
+                x,
+                y,
+                x + w,
+                y + h,
+                alpha(BORDER, opacity)
+        );
+
+        graphics.fill(
+                x + 1,
+                y + 1,
+                x + w - 1,
+                y + h - 1,
+                alpha(background, opacity)
+        );
+
+        graphics.drawString(
+                font,
+                label,
+                x + 12,
+                y + 9,
+                alpha(TEXT, opacity)
+        );
+
+        graphics.drawString(
+                font,
+                "//" + command,
+                x + 12,
+                y + 23,
+                alpha(TEXT_SECONDARY, opacity)
+        );
+
+        graphics.drawString(
+                font,
+                "›",
+                x + w - 17,
+                y + 13,
+                alpha(hover > 0.1f ? PURPLE : TEXT_SECONDARY, opacity)
+        );
+    }
+
+    private void drawInput(
+            GuiGraphics graphics,
+            int x,
+            int y,
+            int w,
+            int h,
+            int mouseX,
+            int mouseY,
+            float opacity,
+            long now
+    ) {
+        boolean hovered = inside(mouseX, mouseY, x, y, w, h);
+
+        int background = commandFocused
+                ? PANEL_HOVER
+                : PANEL_LIGHT;
+
+        if (hovered && !commandFocused) {
+            background = PANEL_HOVER;
+        }
+
+        graphics.fill(
+                x,
+                y,
+                x + w,
+                y + h,
+                alpha(commandFocused ? PURPLE_DARK : BORDER, opacity)
+        );
+
+        graphics.fill(
+                x + 1,
+                y + 1,
+                x + w - 1,
+                y + h - 1,
+                alpha(background, opacity)
+        );
+
+        String visibleText = commandText;
+
+        if (visibleText.isEmpty()) {
+            visibleText = "Например: set stone";
+
+            graphics.drawString(
+                    font,
+                    visibleText,
+                    x + 9,
+                    y + 9,
+                    alpha(TEXT_SECONDARY, opacity)
+            );
+        } else {
+            graphics.drawString(
+                    font,
+                    visibleText,
+                    x + 9,
+                    y + 9,
+                    alpha(TEXT, opacity)
+            );
+        }
+
+        // Мигающий курсор
+        if (commandFocused && (now / 500) % 2 == 0) {
+            String beforeCursor = commandText.substring(
+                    0,
+                    Math.min(cursorPosition, commandText.length())
+            );
+
+            int cursorX = x + 9 + font.width(beforeCursor);
+
+            graphics.fill(
+                    cursorX,
+                    y + 7,
+                    cursorX + 1,
+                    y + 20,
+                    alpha(TEXT, opacity)
+            );
+        }
+    }
+
+    private float animateHover(String id, boolean hovered) {
+        float current = hoverAnimations.getOrDefault(id, 0.0f);
+
+        float target = hovered ? 1.0f : 0.0f;
+
+        float speed = 0.24f;
+
+        current += (target - current) * speed;
+
+        if (Math.abs(target - current) < 0.01f) {
+            current = target;
+        }
+
+        hoverAnimations.put(id, current);
+
+        return current;
+    }
+
+    private int alpha(int color, float opacity) {
+        int a = (int) (Math.max(0, Math.min(1, opacity)) * 255);
+
+        return (a << 24) | (color & 0x00FFFFFF);
+    }
+
+    private int blend(int first, int second, float amount) {
+        amount = Math.max(0, Math.min(1, amount));
+
+        int r1 = (first >> 16) & 255;
+        int g1 = (first >> 8) & 255;
+        int b1 = first & 255;
+
+        int r2 = (second >> 16) & 255;
+        int g2 = (second >> 8) & 255;
+        int b2 = second & 255;
+
+        int r = (int) (r1 + (r2 - r1) * amount);
+        int g = (int) (g1 + (g2 - g1) * amount);
+        int b = (int) (b1 + (b2 - b1) * amount);
+
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private boolean inside(
+            double mouseX,
+            double mouseY,
+            int x,
+            int y,
+            int w,
+            int h
+    ) {
+        return mouseX >= x
+                && mouseX <= x + w
+                && mouseY >= y
+                && mouseY <= y + h;
+    }
+
+    private void addClickArea(
+            int x,
+            int y,
+            int w,
+            int h,
+            Runnable action
+    ) {
+        clickAreas.add(new ClickArea(x, y, w, h, action));
+    }
+
+    private void executeCommand() {
+        String command = commandText.trim();
+
+        if (!command.isEmpty()) {
+            WorldEditGuiRu.runWorldEdit(command);
+            commandText = "";
+            cursorPosition = 0;
+            commandFocused = false;
+        }
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        // Сначала отрисовываем фон и виджеты.
-        // Не вызываем renderBackground() вручную.
-        super.render(graphics, mouseX, mouseY, delta);
+    public boolean mouseClicked(
+            double mouseX,
+            double mouseY,
+            int button
+    ) {
+        if (button != 0) {
+            return false;
+        }
 
-        graphics.drawCenteredString(
-                font,
-                "WorldEdit GUI RU",
-                this.width / 2,
-                14,
-                0xFFFFFF
-        );
+        for (ClickArea area : clickAreas) {
+            if (inside(
+                    mouseX,
+                    mouseY,
+                    area.x,
+                    area.y,
+                    area.width,
+                    area.height
+            )) {
+                area.action.run();
+                return true;
+            }
+        }
 
-        graphics.drawString(font, "Категории", 14, 22, 0xAAAAAA);
-        graphics.drawString(font, selectedPage, 142, 27, 0xFFFFFF);
-        graphics.drawString(font, "Команда //", 142, this.height - 56, 0xAAAAAA);
+        commandFocused = false;
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(
+            int keyCode,
+            int scanCode,
+            int modifiers
+    ) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            onClose();
+            return true;
+        }
+
+        if (!commandFocused) {
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_ENTER
+                || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            executeCommand();
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (cursorPosition > 0) {
+                commandText = commandText.substring(0, cursorPosition - 1)
+                        + commandText.substring(cursorPosition);
+
+                cursorPosition--;
+            }
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_DELETE) {
+            if (cursorPosition < commandText.length()) {
+                commandText = commandText.substring(0, cursorPosition)
+                        + commandText.substring(cursorPosition + 1);
+            }
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_LEFT) {
+            cursorPosition = Math.max(0, cursorPosition - 1);
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_RIGHT) {
+            cursorPosition = Math.min(
+                    commandText.length(),
+                    cursorPosition + 1
+            );
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_HOME) {
+            cursorPosition = 0;
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_END) {
+            cursorPosition = commandText.length();
+            return true;
+        }
+
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (!commandFocused) {
+            return super.charTyped(codePoint, modifiers);
+        }
+
+        if (!Character.isISOControl(codePoint)
+                && commandText.length() < 256) {
+
+            commandText = commandText.substring(0, cursorPosition)
+                    + codePoint
+                    + commandText.substring(cursorPosition);
+
+            cursorPosition++;
+            return true;
+        }
+
+        return false;
     }
 
     @Override
@@ -197,4 +885,12 @@ public class WorldEditScreen extends Screen {
     }
 
     private record Action(String label, String command) {}
+
+    private record ClickArea(
+            int x,
+            int y,
+            int width,
+            int height,
+            Runnable action
+    ) {}
 }
