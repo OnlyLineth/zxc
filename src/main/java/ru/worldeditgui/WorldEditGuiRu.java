@@ -1,3 +1,4 @@
+
 package ru.worldeditgui;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -12,23 +13,25 @@ import net.minecraft.resources.Identifier;
 
 public class WorldEditGuiRu implements ClientModInitializer {
     private static final String MOD_ID = "worldedit_gui_ru";
-    private static final KeyMapping.Category KEY_CATEGORY = KeyMapping.Category.register(
-            Identifier.fromNamespaceAndPath(MOD_ID, "main")
-    );
+
+    private static final KeyMapping.Category KEY_CATEGORY =
+            KeyMapping.Category.register(
+                    Identifier.fromNamespaceAndPath(MOD_ID, "main")
+            );
 
     private static KeyMapping openMenuKey;
 
     @Override
     public void onInitializeClient() {
-        // Register a real Minecraft key mapping so it appears in Options > Controls.
-        openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.worldedit_gui_ru.open",
-                InputConstants.Type.KEYSYM,
-                InputConstants.KEY_G,
-                KEY_CATEGORY
-        ));
+        openMenuKey = KeyBindingHelper.registerKeyBinding(
+                new KeyMapping(
+                        "key.worldedit_gui_ru.open",
+                        InputConstants.Type.KEYSYM,
+                        InputConstants.KEY_G,
+                        KEY_CATEGORY
+                )
+        );
 
-        // consumeClick() consumes each press once and also supports remapped keys.
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.consumeClick()) {
                 if (client.player != null) {
@@ -41,37 +44,63 @@ public class WorldEditGuiRu implements ClientModInitializer {
             }
         });
 
-        // Client-side command: works in singleplayer and multiplayer without server permissions.
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-                dispatcher.register(ClientCommandManager.literal("wegui").executes(context -> {
-                    Minecraft client = context.getSource().getClient();
-                    client.execute(() -> client.setScreen(new WorldEditScreen()));
-                    return 1;
-                }))
+        ClientCommandRegistrationCallback.EVENT.register(
+                (dispatcher, registryAccess) ->
+                        dispatcher.register(
+                                ClientCommandManager.literal("wegui")
+                                        .executes(context -> {
+                                            Minecraft client =
+                                                    context.getSource().getClient();
+
+                                            client.execute(() ->
+                                                    client.setScreen(
+                                                            new WorldEditScreen()
+                                                    )
+                                            );
+                                            return 1;
+                                        })
+                        )
         );
     }
 
     public static void runWorldEdit(String command) {
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || client.getConnection() == null || command == null) return;
+
+        if (client.player == null
+                || client.getConnection() == null
+                || command == null) {
+            return;
+        }
 
         String normalized = command.trim();
-        if (normalized.isEmpty()) return;
-        if (normalized.startsWith("//")) {
-            normalized = normalized.substring(2).trim();
-        } else if (normalized.startsWith("/")) {
+
+        if (normalized.isEmpty()) {
+            return;
+        }
+
+        while (normalized.startsWith("/")) {
             normalized = normalized.substring(1).trim();
         }
-        if (!normalized.isEmpty()) {
-            // WorldEdit interprets // commands sent through chat.
-            client.getConnection().sendChat("//" + normalized);
+
+        if (normalized.isEmpty()) {
+            return;
         }
+
+        // Отправляем именно команду, а не обычное сообщение чата.
+        client.getConnection().sendChatCommand("/" + normalized);
     }
 
     public static void runWorldEditChat(String command) {
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || client.getConnection() == null || command == null) return;
+
+        if (client.player == null
+                || client.getConnection() == null
+                || command == null) {
+            return;
+        }
+
         String normalized = command.trim();
+
         if (!normalized.isEmpty()) {
             client.getConnection().sendChat(normalized);
         }
