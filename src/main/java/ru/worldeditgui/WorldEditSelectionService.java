@@ -18,8 +18,7 @@ public final class WorldEditSelectionService {
     public static String getSelectionInfo(ServerPlayer serverPlayer) {
 
         try {
-            Player actor =
-                    FabricAdapter.get().fromNativePlayer(serverPlayer);
+            Player actor = FabricAdapter.adaptPlayer(serverPlayer);
 
             LocalSession session =
                     WorldEdit.getInstance()
@@ -43,6 +42,7 @@ public final class WorldEditSelectionService {
 
         } catch (IncompleteRegionException exception) {
             return "Выделение не завершено. Поставь обе точки WorldEdit.";
+
         } catch (Exception exception) {
             WorldEditGuiRuCommon.LOGGER.error(
                     "Не удалось получить выделение WorldEdit",
