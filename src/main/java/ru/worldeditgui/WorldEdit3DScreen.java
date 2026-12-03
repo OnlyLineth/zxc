@@ -10,10 +10,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-
 public class WorldEdit3DScreen extends Screen {
 
     private static final int BACKGROUND = 0xFF17181C;
@@ -22,8 +18,6 @@ public class WorldEdit3DScreen extends Screen {
     private static final int TEXT = 0xFFE7E7EB;
     private static final int SECONDARY = 0xFF9698A2;
     private static final int PURPLE = 0xFF8875B5;
-
-    private static final int MAX_RENDER_BLOCKS = 20000;
 
     private final Screen parent;
 
@@ -55,13 +49,6 @@ public class WorldEdit3DScreen extends Screen {
     private double lastMouseY;
 
     private int draggingButton = -1;
-
-    private record RenderBlock(
-            double depth,
-            int x,
-            int y,
-            int color
-    ) {}
 
     public WorldEdit3DScreen(Screen parent) {
         super(Component.literal("WorldEdit GUI RU — 3D-редактор"));
@@ -227,141 +214,6 @@ public class WorldEdit3DScreen extends Screen {
         );
     }
 
-    // Цвет блока по его названию
-    private int getBlockColor(String state) {
-        String name = state.toLowerCase();
-
-        if (name.contains("air")) return 0x00000000;
-        if (name.contains("grass")) return 0xFF70A94A;
-        if (name.contains("leaves")) return 0xFF477D38;
-        if (name.contains("water")) return 0xFF397AC4;
-        if (name.contains("lava")) return 0xFFE77A24;
-        if (name.contains("sand")) return 0xFFE0CD83;
-        if (name.contains("dirt")) return 0xFF80583D;
-        if (name.contains("oak")) return 0xFFAD814B;
-        if (name.contains("spruce")) return 0xFF765238;
-        if (name.contains("birch")) return 0xFFD8CC91;
-        if (name.contains("glass")) return 0xFF9BCDD0;
-        if (name.contains("stone")) return 0xFF858585;
-        if (name.contains("deepslate")) return 0xFF50545C;
-        if (name.contains("brick")) return 0xFF9D5548;
-        if (name.contains("wool")) return 0xFFE5E1DC;
-        if (name.contains("gold")) return 0xFFE8C34D;
-        if (name.contains("iron")) return 0xFFBFC2C4;
-        if (name.contains("diamond")) return 0xFF53D6C6;
-        if (name.contains("emerald")) return 0xFF42B86A;
-        if (name.contains("snow")) return 0xFFEAF2F5;
-        if (name.contains("copper")) return 0xFFB97850;
-
-        int hash = state.hashCode();
-
-        int r = 90 + (hash & 0x7F);
-        int g = 90 + ((hash >> 8) & 0x7F);
-        int b = 90 + ((hash >> 16) & 0x7F);
-
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
-    }
-
-    private int shade(int color, float factor) {
-        int r = (color >> 16) & 255;
-        int g = (color >> 8) & 255;
-        int b = color & 255;
-
-        r = Math.min(255, (int) (r * factor));
-        g = Math.min(255, (int) (g * factor));
-        b = Math.min(255, (int) (b * factor));
-
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
-    }
-
-    private List<RenderBlock> createRenderBlocks(
-            int viewX,
-            int viewY,
-            int viewWidth,
-            int viewHeight
-    ) {
-        List<RenderBlock> result = new ArrayList<>();
-
-        if (!blocksLoaded || blockIds.length == 0) {
-            return result;
-        }
-
-        int step = 1;
-
-        double cosYaw = Math.cos(cameraYaw);
-        double sinYaw = Math.sin(cameraYaw);
-
-        double cosPitch = Math.cos(cameraPitch);
-        double sinPitch = Math.sin(cameraPitch);
-
-        double centerX = (sizeX - 1) / 2.0;
-        double centerY = (sizeY - 1) / 2.0;
-        double centerZ = (sizeZ - 1) / 2.0;
-
-        double screenCenterX =
-                viewX + viewWidth / 2.0 + cameraPanX;
-
-        double screenCenterY =
-                viewY + viewHeight / 2.0 + cameraPanY;
-
-        for (int i = 0; i < blockIds.length; i += step) {
-            int id = blockIds[i];
-
-            if (id < 0 || id >= blockPalette.length) {
-                continue;
-            }
-
-            String state = blockPalette[id];
-
-            if (state.contains("air")) {
-                continue;
-            }
-
-            int x = i % sizeX;
-            int z = (i / sizeX) % sizeZ;
-            int y = i / (sizeX * sizeZ);
-
-            double dx = x - centerX;
-            double dy = y - centerY;
-            double dz = z - centerZ;
-
-            double rotatedX =
-                    dx * cosYaw - dz * sinYaw;
-
-            double rotatedZ =
-                    dx * sinYaw + dz * cosYaw;
-
-            double projectedY =
-                    dy * cosPitch - rotatedZ * sinPitch;
-
-            double depth =
-                    dy * sinPitch + rotatedZ * cosPitch;
-
-            int screenX = (int) (
-                    screenCenterX + rotatedX * cameraZoom
-            );
-
-            int screenY = (int) (
-                    screenCenterY - projectedY * cameraZoom
-            );
-
-            result.add(
-                    new RenderBlock(
-                            depth,
-                            screenX,
-                            screenY,
-                            getBlockColor(state)
-                    )
-            );
-        }
-
-        result.sort(
-                Comparator.comparingDouble(RenderBlock::depth)
-        );
-
-        return result;
-    }
-
     private void renderWorld(
             GuiGraphics graphics,
             int viewX,
@@ -377,51 +229,23 @@ public class WorldEdit3DScreen extends Screen {
         );
 
         if (blocksLoaded) {
-            List<RenderBlock> blocks = createRenderBlocks(
+            WorldEditPreviewRenderer.render(
+                    graphics,
+                    blockPalette,
+                    blockIds,
+                    sizeX,
+                    sizeY,
+                    sizeZ,
+                    cameraYaw,
+                    cameraPitch,
+                    cameraZoom,
+                    cameraPanX,
+                    cameraPanY,
                     viewX,
                     viewY,
                     viewWidth,
                     viewHeight
             );
-
-            int tile = Math.max(
-                    3,
-                    Math.min(24, (int) cameraZoom)
-            );
-
-            for (RenderBlock block : blocks) {
-                int x = block.x();
-                int y = block.y();
-
-                int color = block.color();
-
-                // Верхняя грань
-                graphics.fill(
-                        x,
-                        y,
-                        x + tile,
-                        y + tile,
-                        shade(color, 1.15f)
-                );
-
-                // Правая грань
-                graphics.fill(
-                        x + tile - 3,
-                        y + 3,
-                        x + tile,
-                        y + tile + 3,
-                        shade(color, 0.65f)
-                );
-
-                // Нижняя грань
-                graphics.fill(
-                        x,
-                        y + tile - 3,
-                        x + tile - 3,
-                        y + tile,
-                        shade(color, 0.8f)
-                );
-            }
         }
 
         graphics.disableScissor();
