@@ -213,6 +213,35 @@ public class WorldEditScreen extends Screen {
                 alpha(TEXT_SECONDARY, appearance)
         );
 
+        // Кнопка 3D-редактора
+        int editorX = width - 150;
+        int editorY = 20;
+
+        drawButton(
+                graphics,
+                "editor3d",
+                editorX,
+                editorY,
+                100,
+                22,
+                "3D-редактор",
+                mouseX,
+                mouseY,
+                false,
+                appearance,
+                now
+        );
+
+        addClickArea(
+                editorX,
+                editorY,
+                100,
+                22,
+                () -> minecraft.setScreen(
+                        new WorldEdit3DScreen(this)
+                )
+        );
+
         // Кнопка закрытия
         int closeX = width - 43;
         int closeY = 20;
