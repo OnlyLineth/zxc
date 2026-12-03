@@ -212,7 +212,7 @@ public final class WorldEditSelectionService {
             WorldEditGuiRuCommon.LOGGER.info(
                     "WorldEdit GUI RU: отправлено {} блоков игроку {}",
                     blockIds.size(),
-                    player.getGameProfile().getName()
+                    player.getName().getString()
             );
 
         } catch (Exception exception) {
