@@ -1,6 +1,7 @@
 
 package ru.worldeditgui;
 
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -20,9 +21,44 @@ public class WorldEdit3DScreen extends Screen {
 
     private final Screen parent;
 
+    private static String selectionData = "LOADING";
+
     public WorldEdit3DScreen(Screen parent) {
         super(Component.literal("WorldEdit GUI RU — 3D-редактор"));
         this.parent = parent;
+    }
+
+    public static void setSelectionData(String data) {
+        selectionData = data;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        requestSelection();
+    }
+
+    private void requestSelection() {
+        Minecraft client = Minecraft.getInstance();
+
+        if (client.player == null || client.getConnection() == null) {
+            selectionData = "ERR|Нет подключения к серверу.";
+            return;
+        }
+
+        selectionData = "LOADING";
+
+        ClientPlayNetworking.send(
+                new WorldEditPayloads.SelectionRequest("selection")
+        );
+    }
+
+    private String[] getSelectionParts() {
+        if (selectionData == null) {
+            return new String[0];
+        }
+
+        return selectionData.split("\\|", -1);
     }
 
     @Override
@@ -63,27 +99,14 @@ public class WorldEdit3DScreen extends Screen {
                 0xFF292B32
         );
 
-        graphics.drawString(
-                font,
-                "3D-РЕДАКТОР",
-                27,
-                22,
-                TEXT
-        );
-
-        graphics.drawString(
-                font,
-                "WORLD EDIT GUI RU",
-                27,
-                36,
-                SECONDARY
-        );
+        graphics.drawString(font, "3D-РЕДАКТОР", 27, 22, TEXT);
+        graphics.drawString(font, "WORLD EDIT GUI RU", 27, 36, SECONDARY);
 
         // Область будущего 3D-просмотра
         int viewX = 30;
         int viewY = 75;
-        int viewWidth = width - 300;
-        int viewHeight = height - 125;
+        int viewWidth = Math.max(100, width - 300);
+        int viewHeight = Math.max(80, height - 125);
 
         graphics.fill(
                 viewX,
@@ -101,7 +124,16 @@ public class WorldEdit3DScreen extends Screen {
                 0xFF191A20
         );
 
-        String message = "3D-просмотр будет подключён на следующем этапе";
+        String message;
+
+        if ("LOADING".equals(selectionData)) {
+            message = "Загрузка выделения WorldEdit...";
+        } else if (selectionData != null
+                && selectionData.startsWith("OK|")) {
+            message = "Выделение получено. 3D-просмотр будет следующим этапом.";
+        } else {
+            message = "Ожидается корректное выделение WorldEdit";
+        }
 
         graphics.drawCenteredString(
                 font,
@@ -111,7 +143,7 @@ public class WorldEdit3DScreen extends Screen {
                 SECONDARY
         );
 
-        // Правая панель инструментов
+        // Правая панель
         int toolsX = width - 245;
 
         graphics.drawString(
@@ -126,23 +158,113 @@ public class WorldEdit3DScreen extends Screen {
                 font,
                 "Выделение WorldEdit",
                 toolsX,
-                105,
+                103,
                 TEXT
         );
 
-        graphics.drawString(
-                font,
-                "Размер: не загружен",
-                toolsX,
-                125,
-                SECONDARY
-        );
+        String[] parts = getSelectionParts();
+
+        if (parts.length >= 11 && "OK".equals(parts[0])) {
+            try {
+                int minX = Integer.parseInt(parts[1]);
+                int minY = Integer.parseInt(parts[2]);
+                int minZ = Integer.parseInt(parts[3]);
+
+                int maxX = Integer.parseInt(parts[4]);
+                int maxY = Integer.parseInt(parts[5]);
+                int maxZ = Integer.parseInt(parts[6]);
+
+                graphics.drawString(
+                        font,
+                        "Точка 1: " + minX + ", " + minY + ", " + minZ,
+                        toolsX,
+                        125,
+                        SECONDARY
+                );
+
+                graphics.drawString(
+                        font,
+                        "Точка 2: " + maxX + ", " + maxY + ", " + maxZ,
+                        toolsX,
+                        140,
+                        SECONDARY
+                );
+
+                graphics.drawString(
+                        font,
+                        "Ширина: " + parts[7],
+                        toolsX,
+                        163,
+                        TEXT
+                );
+
+                graphics.drawString(
+                        font,
+                        "Высота: " + parts[8],
+                        toolsX,
+                        178,
+                        TEXT
+                );
+
+                graphics.drawString(
+                        font,
+                        "Длина: " + parts[9],
+                        toolsX,
+                        193,
+                        TEXT
+                );
+
+                graphics.drawString(
+                        font,
+                        "Всего блоков: " + parts[10],
+                        toolsX,
+                        211,
+                        PURPLE
+                );
+
+            } catch (NumberFormatException exception) {
+                graphics.drawString(
+                        font,
+                        "Ошибка данных выделения",
+                        toolsX,
+                        125,
+                        SECONDARY
+                );
+            }
+
+        } else if (parts.length >= 2 && "ERR".equals(parts[0])) {
+            graphics.drawString(
+                    font,
+                    parts[1],
+                    toolsX,
+                    125,
+                    0xFFFF7777
+            );
+
+        } else if ("LOADING".equals(selectionData)) {
+            graphics.drawString(
+                    font,
+                    "Получение данных...",
+                    toolsX,
+                    125,
+                    SECONDARY
+            );
+
+        } else {
+            graphics.drawString(
+                    font,
+                    "Выделение не получено",
+                    toolsX,
+                    125,
+                    SECONDARY
+            );
+        }
 
         graphics.drawString(
                 font,
                 "Поворот: 0°",
                 toolsX,
-                155,
+                245,
                 SECONDARY
         );
 
@@ -150,16 +272,42 @@ public class WorldEdit3DScreen extends Screen {
                 font,
                 "Отражение: нет",
                 toolsX,
-                175,
+                263,
                 SECONDARY
         );
 
         graphics.drawString(
                 font,
-                "Изменения пока не применены",
+                "Изменения не применены",
                 toolsX,
-                215,
+                285,
                 SECONDARY
+        );
+
+        // Кнопка обновления
+        int refreshX = width - 245;
+        int refreshY = height - 48;
+
+        boolean refreshHovered =
+                mouseX >= refreshX
+                        && mouseX <= refreshX + 105
+                        && mouseY >= refreshY
+                        && mouseY <= refreshY + 27;
+
+        graphics.fill(
+                refreshX,
+                refreshY,
+                refreshX + 105,
+                refreshY + 27,
+                refreshHovered ? PURPLE : BORDER
+        );
+
+        graphics.drawCenteredString(
+                font,
+                "Обновить",
+                refreshX + 52,
+                refreshY + 9,
+                TEXT
         );
 
         // Кнопка возврата
@@ -196,6 +344,19 @@ public class WorldEdit3DScreen extends Screen {
             boolean doubled
     ) {
         if (event.button() == GLFW.GLFW_MOUSE_BUTTON_1) {
+
+            int refreshX = width - 245;
+            int refreshY = height - 48;
+
+            if (event.x() >= refreshX
+                    && event.x() <= refreshX + 105
+                    && event.y() >= refreshY
+                    && event.y() <= refreshY + 27) {
+
+                requestSelection();
+                return true;
+            }
+
             int buttonX = width - 125;
             int buttonY = height - 48;
 
