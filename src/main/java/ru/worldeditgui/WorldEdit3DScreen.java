@@ -10,6 +10,10 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
 public class WorldEdit3DScreen extends Screen {
 
     private static final int BACKGROUND = 0xFF17181C;
@@ -18,6 +22,8 @@ public class WorldEdit3DScreen extends Screen {
     private static final int TEXT = 0xFFE7E7EB;
     private static final int SECONDARY = 0xFF9698A2;
     private static final int PURPLE = 0xFF8875B5;
+
+    private static final int MAX_RENDER_BLOCKS = 20000;
 
     private final Screen parent;
 
@@ -36,6 +42,26 @@ public class WorldEdit3DScreen extends Screen {
     private static int totalChunks;
 
     private static boolean blocksLoaded;
+
+    // Камера
+    private float cameraYaw = 0.75f;
+    private float cameraPitch = 0.45f;
+    private float cameraZoom = 12.0f;
+
+    private float cameraPanX;
+    private float cameraPanY;
+
+    private double lastMouseX;
+    private double lastMouseY;
+
+    private int draggingButton = -1;
+
+    private record RenderBlock(
+            double depth,
+            int x,
+            int y,
+            int color
+    ) {}
 
     public WorldEdit3DScreen(Screen parent) {
         super(Component.literal("WorldEdit GUI RU — 3D-редактор"));
@@ -58,7 +84,9 @@ public class WorldEdit3DScreen extends Screen {
                 String[] parts = data.split("\\|", 5);
 
                 if (parts.length != 5) {
-                    throw new IllegalArgumentException("Неверные метаданные");
+                    throw new IllegalArgumentException(
+                            "Неверные метаданные"
+                    );
                 }
 
                 sizeX = Integer.parseInt(parts[1]);
@@ -67,8 +95,11 @@ public class WorldEdit3DScreen extends Screen {
 
                 long volume = (long) sizeX * sizeY * sizeZ;
 
-                if (volume <= 0 || volume > Integer.MAX_VALUE - 8L) {
-                    throw new IllegalArgumentException("Размер не поддерживается");
+                if (volume <= 0
+                        || volume > Integer.MAX_VALUE - 8L) {
+                    throw new IllegalArgumentException(
+                            "Размер не поддерживается"
+                    );
                 }
 
                 totalBlocks = (int) volume;
@@ -92,14 +123,19 @@ public class WorldEdit3DScreen extends Screen {
                 String[] parts = data.split("\\|", 3);
 
                 if (parts.length != 3) {
-                    throw new IllegalArgumentException("Неверный пакет блоков");
+                    throw new IllegalArgumentException(
+                            "Неверный пакет блоков"
+                    );
                 }
 
                 int chunkIndex = Integer.parseInt(parts[1]);
                 int start = chunkIndex * 512;
 
-                if (chunkIndex < 0 || start >= blockIds.length) {
-                    throw new IllegalArgumentException("Неверный номер части");
+                if (chunkIndex < 0
+                        || start >= blockIds.length) {
+                    throw new IllegalArgumentException(
+                            "Неверный номер части"
+                    );
                 }
 
                 String[] ids = parts[2].split(",");
@@ -108,13 +144,17 @@ public class WorldEdit3DScreen extends Screen {
                     int id = Integer.parseInt(ids[i]);
 
                     if (id < 0 || id >= blockPalette.length) {
-                        throw new IllegalArgumentException("Неверный ID блока");
+                        throw new IllegalArgumentException(
+                                "Неверный ID блока"
+                        );
                     }
 
                     int target = start + i;
 
                     if (target >= blockIds.length) {
-                        throw new IllegalArgumentException("Слишком много блоков");
+                        throw new IllegalArgumentException(
+                                "Слишком много блоков"
+                        );
                     }
 
                     blockIds[target] = id;
@@ -127,7 +167,9 @@ public class WorldEdit3DScreen extends Screen {
             }
 
             if (data.startsWith("DONE|")) {
-                int expected = Integer.parseInt(data.substring(5));
+                int expected = Integer.parseInt(
+                        data.substring(5)
+                );
 
                 if (expected != totalBlocks
                         || receivedBlocks != totalBlocks) {
@@ -163,7 +205,8 @@ public class WorldEdit3DScreen extends Screen {
     private void requestSelection() {
         Minecraft client = Minecraft.getInstance();
 
-        if (client.player == null || client.getConnection() == null) {
+        if (client.player == null
+                || client.getConnection() == null) {
             status = "ERR|Нет подключения к серверу.";
             return;
         }
@@ -184,6 +227,211 @@ public class WorldEdit3DScreen extends Screen {
         );
     }
 
+    // Цвет блока по его названию
+    private int getBlockColor(String state) {
+        String name = state.toLowerCase();
+
+        if (name.contains("air")) return 0x00000000;
+        if (name.contains("grass")) return 0xFF70A94A;
+        if (name.contains("leaves")) return 0xFF477D38;
+        if (name.contains("water")) return 0xFF397AC4;
+        if (name.contains("lava")) return 0xFFE77A24;
+        if (name.contains("sand")) return 0xFFE0CD83;
+        if (name.contains("dirt")) return 0xFF80583D;
+        if (name.contains("oak")) return 0xFFAD814B;
+        if (name.contains("spruce")) return 0xFF765238;
+        if (name.contains("birch")) return 0xFFD8CC91;
+        if (name.contains("glass")) return 0xFF9BCDD0;
+        if (name.contains("stone")) return 0xFF858585;
+        if (name.contains("deepslate")) return 0xFF50545C;
+        if (name.contains("brick")) return 0xFF9D5548;
+        if (name.contains("wool")) return 0xFFE5E1DC;
+        if (name.contains("gold")) return 0xFFE8C34D;
+        if (name.contains("iron")) return 0xFFBFC2C4;
+        if (name.contains("diamond")) return 0xFF53D6C6;
+        if (name.contains("emerald")) return 0xFF42B86A;
+        if (name.contains("snow")) return 0xFFEAF2F5;
+        if (name.contains("copper")) return 0xFFB97850;
+
+        int hash = state.hashCode();
+
+        int r = 90 + (hash & 0x7F);
+        int g = 90 + ((hash >> 8) & 0x7F);
+        int b = 90 + ((hash >> 16) & 0x7F);
+
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private int shade(int color, float factor) {
+        int r = (color >> 16) & 255;
+        int g = (color >> 8) & 255;
+        int b = color & 255;
+
+        r = Math.min(255, (int) (r * factor));
+        g = Math.min(255, (int) (g * factor));
+        b = Math.min(255, (int) (b * factor));
+
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private List<RenderBlock> createRenderBlocks(
+            int viewX,
+            int viewY,
+            int viewWidth,
+            int viewHeight
+    ) {
+        List<RenderBlock> result = new ArrayList<>();
+
+        if (!blocksLoaded || blockIds.length == 0) {
+            return result;
+        }
+
+        int step = Math.max(
+                1,
+                (int) Math.ceil(
+                        (double) blockIds.length / MAX_RENDER_BLOCKS
+                )
+        );
+
+        double cosYaw = Math.cos(cameraYaw);
+        double sinYaw = Math.sin(cameraYaw);
+
+        double cosPitch = Math.cos(cameraPitch);
+        double sinPitch = Math.sin(cameraPitch);
+
+        double centerX = (sizeX - 1) / 2.0;
+        double centerY = (sizeY - 1) / 2.0;
+        double centerZ = (sizeZ - 1) / 2.0;
+
+        double screenCenterX =
+                viewX + viewWidth / 2.0 + cameraPanX;
+
+        double screenCenterY =
+                viewY + viewHeight / 2.0 + cameraPanY;
+
+        for (int i = 0; i < blockIds.length; i += step) {
+            int id = blockIds[i];
+
+            if (id < 0 || id >= blockPalette.length) {
+                continue;
+            }
+
+            String state = blockPalette[id];
+
+            if (state.contains("air")) {
+                continue;
+            }
+
+            int x = i % sizeX;
+            int z = (i / sizeX) % sizeZ;
+            int y = i / (sizeX * sizeZ);
+
+            double dx = x - centerX;
+            double dy = y - centerY;
+            double dz = z - centerZ;
+
+            double rotatedX =
+                    dx * cosYaw - dz * sinYaw;
+
+            double rotatedZ =
+                    dx * sinYaw + dz * cosYaw;
+
+            double projectedY =
+                    dy * cosPitch - rotatedZ * sinPitch;
+
+            double depth =
+                    dy * sinPitch + rotatedZ * cosPitch;
+
+            int screenX = (int) (
+                    screenCenterX + rotatedX * cameraZoom
+            );
+
+            int screenY = (int) (
+                    screenCenterY - projectedY * cameraZoom
+            );
+
+            result.add(
+                    new RenderBlock(
+                            depth,
+                            screenX,
+                            screenY,
+                            getBlockColor(state)
+                    )
+            );
+        }
+
+        result.sort(
+                Comparator.comparingDouble(RenderBlock::depth)
+        );
+
+        return result;
+    }
+
+    private void renderWorld(
+            GuiGraphics graphics,
+            int viewX,
+            int viewY,
+            int viewWidth,
+            int viewHeight
+    ) {
+        graphics.enableScissor(
+                viewX + 1,
+                viewY + 1,
+                viewX + viewWidth - 1,
+                viewY + viewHeight - 1
+        );
+
+        if (blocksLoaded) {
+            List<RenderBlock> blocks = createRenderBlocks(
+                    viewX,
+                    viewY,
+                    viewWidth,
+                    viewHeight
+            );
+
+            int tile = Math.max(
+                    3,
+                    Math.min(24, (int) cameraZoom)
+            );
+
+            for (RenderBlock block : blocks) {
+                int x = block.x();
+                int y = block.y();
+
+                int color = block.color();
+
+                // Верхняя грань
+                graphics.fill(
+                        x,
+                        y,
+                        x + tile,
+                        y + tile,
+                        shade(color, 1.15f)
+                );
+
+                // Правая грань
+                graphics.fill(
+                        x + tile - 3,
+                        y + 3,
+                        x + tile,
+                        y + tile + 3,
+                        shade(color, 0.65f)
+                );
+
+                // Нижняя грань
+                graphics.fill(
+                        x,
+                        y + tile - 3,
+                        x + tile - 3,
+                        y + tile,
+                        shade(color, 0.8f)
+                );
+            }
+        }
+
+        graphics.disableScissor();
+    }
+
     @Override
     public void render(
             GuiGraphics graphics,
@@ -191,7 +439,9 @@ public class WorldEdit3DScreen extends Screen {
             int mouseY,
             float delta
     ) {
-        graphics.fill(0, 0, width, height, BACKGROUND);
+        graphics.fill(
+                0, 0, width, height, BACKGROUND
+        );
 
         int panelX = 12;
         int panelY = 10;
@@ -222,8 +472,21 @@ public class WorldEdit3DScreen extends Screen {
                 0xFF292B32
         );
 
-        graphics.drawString(font, "3D-РЕДАКТОР", 27, 22, TEXT);
-        graphics.drawString(font, "WORLD EDIT GUI RU", 27, 36, SECONDARY);
+        graphics.drawString(
+                font,
+                "3D-РЕДАКТОР",
+                27,
+                22,
+                TEXT
+        );
+
+        graphics.drawString(
+                font,
+                "WORLD EDIT GUI RU",
+                27,
+                36,
+                SECONDARY
+        );
 
         int viewX = 30;
         int viewY = 75;
@@ -246,36 +509,58 @@ public class WorldEdit3DScreen extends Screen {
                 0xFF191A20
         );
 
-        String message;
-
-        if (blocksLoaded) {
-            message = "Блоки загружены. Следующий этап — 3D-рендеринг.";
-        } else if ("LOADING".equals(status)) {
-            message = "Загрузка блоков: "
-                    + receivedBlocks + " / " + totalBlocks;
-        } else {
-            message = status.startsWith("ERR|")
-                    ? status.substring(4)
-                    : "Ожидание данных WorldEdit";
-        }
-
-        graphics.drawCenteredString(
-                font,
-                message,
-                viewX + viewWidth / 2,
-                viewY + viewHeight / 2,
-                SECONDARY
+        renderWorld(
+                graphics,
+                viewX,
+                viewY,
+                viewWidth,
+                viewHeight
         );
+
+        if (!blocksLoaded) {
+            String message;
+
+            if ("LOADING".equals(status)) {
+                message = "Загрузка блоков: "
+                        + receivedBlocks + " / " + totalBlocks;
+            } else {
+                message = status.startsWith("ERR|")
+                        ? status.substring(4)
+                        : "Ожидание данных WorldEdit";
+            }
+
+            graphics.drawCenteredString(
+                    font,
+                    message,
+                    viewX + viewWidth / 2,
+                    viewY + viewHeight / 2,
+                    SECONDARY
+            );
+        }
 
         int toolsX = width - 245;
 
-        graphics.drawString(font, "ИНСТРУМЕНТЫ", toolsX, 80, PURPLE);
-        graphics.drawString(font, "Выделение WorldEdit", toolsX, 103, TEXT);
+        graphics.drawString(
+                font,
+                "ИНСТРУМЕНТЫ",
+                toolsX,
+                80,
+                PURPLE
+        );
+
+        graphics.drawString(
+                font,
+                "Выделение WorldEdit",
+                toolsX,
+                103,
+                TEXT
+        );
 
         if (blocksLoaded) {
             graphics.drawString(
                     font,
-                    "Размер: " + sizeX + " x " + sizeY + " x " + sizeZ,
+                    "Размер: " + sizeX + " x "
+                            + sizeY + " x " + sizeZ,
                     toolsX,
                     125,
                     SECONDARY
@@ -296,30 +581,65 @@ public class WorldEdit3DScreen extends Screen {
                     163,
                     TEXT
             );
-
-            graphics.drawString(
-                    font,
-                    "Частей: " + receivedChunks,
-                    toolsX,
-                    181,
-                    SECONDARY
-            );
-
         } else {
             graphics.drawString(
                     font,
-                    "Частей: " + receivedChunks + " / " + totalChunks,
+                    "Частей: " + receivedChunks
+                            + " / " + totalChunks,
                     toolsX,
                     125,
                     SECONDARY
             );
         }
 
-        graphics.drawString(font, "Поворот: 0°", toolsX, 220, SECONDARY);
-        graphics.drawString(font, "Отражение: нет", toolsX, 240, SECONDARY);
-        graphics.drawString(font, "Мир не изменён", toolsX, 270, 0xFF83C995);
+        graphics.drawString(
+                font,
+                "Управление камерой",
+                toolsX,
+                205,
+                PURPLE
+        );
 
-        // Прогресс загрузки
+        graphics.drawString(
+                font,
+                "ЛКМ — вращение",
+                toolsX,
+                225,
+                SECONDARY
+        );
+
+        graphics.drawString(
+                font,
+                "ПКМ — перемещение",
+                toolsX,
+                243,
+                SECONDARY
+        );
+
+        graphics.drawString(
+                font,
+                "Колесо — масштаб",
+                toolsX,
+                261,
+                SECONDARY
+        );
+
+        graphics.drawString(
+                font,
+                "Масштаб: " + (int) cameraZoom,
+                toolsX,
+                290,
+                TEXT
+        );
+
+        graphics.drawString(
+                font,
+                "Мир не изменён",
+                toolsX,
+                315,
+                0xFF83C995
+        );
+
         if (totalBlocks > 0 && !blocksLoaded) {
             int barX = viewX + 20;
             int barY = viewY + viewHeight - 35;
@@ -377,10 +697,11 @@ public class WorldEdit3DScreen extends Screen {
         int buttonX = width - 125;
         int buttonY = height - 48;
 
-        boolean hovered = mouseX >= buttonX
-                && mouseX <= buttonX + 100
-                && mouseY >= buttonY
-                && mouseY <= buttonY + 27;
+        boolean hovered =
+                mouseX >= buttonX
+                        && mouseX <= buttonX + 100
+                        && mouseY >= buttonY
+                        && mouseY <= buttonY + 27;
 
         graphics.fill(
                 buttonX,
@@ -407,7 +728,6 @@ public class WorldEdit3DScreen extends Screen {
             boolean doubled
     ) {
         if (event.button() == GLFW.GLFW_MOUSE_BUTTON_1) {
-
             int refreshX = width - 245;
             int refreshY = height - 48;
 
@@ -431,7 +751,84 @@ public class WorldEdit3DScreen extends Screen {
             }
         }
 
+        int viewWidth = Math.max(100, width - 300);
+        int viewHeight = Math.max(80, height - 125);
+
+        boolean insideViewport =
+                event.x() >= 30
+                        && event.x() <= 30 + viewWidth
+                        && event.y() >= 75
+                        && event.y() <= 75 + viewHeight;
+
+        if (insideViewport
+                && (event.button() == GLFW.GLFW_MOUSE_BUTTON_1
+                || event.button() == GLFW.GLFW_MOUSE_BUTTON_2)) {
+            draggingButton = event.button();
+            lastMouseX = event.x();
+            lastMouseY = event.y();
+            return true;
+        }
+
         return super.mouseClicked(event, doubled);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (event.button() == draggingButton) {
+            draggingButton = -1;
+            return true;
+        }
+
+        return super.mouseReleased(event);
+    }
+
+    @Override
+    public boolean mouseDragged(
+            MouseButtonEvent event,
+            double dragX,
+            double dragY
+    ) {
+        if (event.button() != draggingButton) {
+            return super.mouseDragged(event, dragX, dragY);
+        }
+
+        double dx = event.x() - lastMouseX;
+        double dy = event.y() - lastMouseY;
+
+        lastMouseX = event.x();
+        lastMouseY = event.y();
+
+        if (draggingButton == GLFW.GLFW_MOUSE_BUTTON_1) {
+            cameraYaw += (float) dx * 0.01f;
+            cameraPitch += (float) dy * 0.01f;
+
+            cameraPitch = Math.max(
+                    -1.45f,
+                    Math.min(1.45f, cameraPitch)
+            );
+        } else if (draggingButton == GLFW.GLFW_MOUSE_BUTTON_2) {
+            cameraPanX += (float) dx;
+            cameraPanY += (float) dy;
+        }
+
+        return true;
+    }
+
+    @Override
+    public boolean mouseScrolled(
+            double mouseX,
+            double mouseY,
+            double horizontalAmount,
+            double verticalAmount
+    ) {
+        cameraZoom += (float) verticalAmount * 1.5f;
+
+        cameraZoom = Math.max(
+                3.0f,
+                Math.min(40.0f, cameraZoom)
+        );
+
+        return true;
     }
 
     @Override
