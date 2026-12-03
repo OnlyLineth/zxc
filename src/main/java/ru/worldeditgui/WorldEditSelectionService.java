@@ -15,20 +15,18 @@ public final class WorldEditSelectionService {
     private WorldEditSelectionService() {
     }
 
-    public static String getSelectionInfo(ServerPlayer serverPlayer) {
-
+    public static String getSelectionData(ServerPlayer serverPlayer) {
         try {
             Player actor = FabricAdapter.adaptPlayer(serverPlayer);
 
-            LocalSession session =
-                    WorldEdit.getInstance()
-                            .getSessionManager()
-                            .get(actor);
+            LocalSession session = WorldEdit.getInstance()
+                    .getSessionManager()
+                    .get(actor);
 
             World selectionWorld = session.getSelectionWorld();
 
             if (selectionWorld == null) {
-                return "Сначала выдели область с помощью WorldEdit.";
+                return "ERR|Сначала выдели область с помощью WorldEdit.";
             }
 
             Region region = session.getSelection(selectionWorld);
@@ -36,12 +34,34 @@ public final class WorldEditSelectionService {
             var min = region.getMinimumPoint();
             var max = region.getMaximumPoint();
 
-            return "Выделение найдено! "
-                    + "От [" + min.x() + ", " + min.y() + ", " + min.z() + "] "
-                    + "до [" + max.x() + ", " + max.y() + ", " + max.z() + "]";
+            int minX = min.x();
+            int minY = min.y();
+            int minZ = min.z();
+
+            int maxX = max.x();
+            int maxY = max.y();
+            int maxZ = max.z();
+
+            long sizeX = (long) maxX - minX + 1;
+            long sizeY = (long) maxY - minY + 1;
+            long sizeZ = (long) maxZ - minZ + 1;
+
+            long volume = sizeX * sizeY * sizeZ;
+
+            return "OK|"
+                    + minX + "|"
+                    + minY + "|"
+                    + minZ + "|"
+                    + maxX + "|"
+                    + maxY + "|"
+                    + maxZ + "|"
+                    + sizeX + "|"
+                    + sizeY + "|"
+                    + sizeZ + "|"
+                    + volume;
 
         } catch (IncompleteRegionException exception) {
-            return "Выделение не завершено. Поставь обе точки WorldEdit.";
+            return "ERR|Выделение не завершено. Поставь обе точки WorldEdit.";
 
         } catch (Exception exception) {
             WorldEditGuiRuCommon.LOGGER.error(
@@ -49,7 +69,7 @@ public final class WorldEditSelectionService {
                     exception
             );
 
-            return "Ошибка получения выделения WorldEdit. Проверь лог игры.";
+            return "ERR|Ошибка получения выделения. Проверь лог игры.";
         }
     }
 }
