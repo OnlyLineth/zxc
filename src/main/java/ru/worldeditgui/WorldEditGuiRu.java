@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
@@ -24,6 +25,13 @@ public class WorldEditGuiRu implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+
+        // Получение данных выделения от сервера
+        ClientPlayNetworking.registerGlobalReceiver(
+                WorldEditPayloads.SelectionResponse.TYPE,
+                (payload, context) ->
+                        WorldEdit3DScreen.setSelectionData(payload.data())
+        );
 
         openMenuKey = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(
@@ -51,6 +59,7 @@ public class WorldEditGuiRu implements ClientModInitializer {
                         dispatcher.register(
                                 ClientCommandManager.literal("wegui")
                                         .executes(context -> {
+
                                             Minecraft client =
                                                     context.getSource().getClient();
 
