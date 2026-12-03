@@ -22,7 +22,6 @@ public class WorldEditGuiRuCommon implements ModInitializer {
     @Override
     public void onInitialize() {
 
-        // Регистрация сетевых пакетов
         PayloadTypeRegistry.playC2S().register(
                 WorldEditPayloads.SelectionRequest.TYPE,
                 WorldEditPayloads.SelectionRequest.CODEC
@@ -33,7 +32,6 @@ public class WorldEditGuiRuCommon implements ModInitializer {
                 WorldEditPayloads.SelectionResponse.CODEC
         );
 
-        // Получение запроса от клиента
         ServerPlayNetworking.registerGlobalReceiver(
                 WorldEditPayloads.SelectionRequest.TYPE,
                 (payload, context) -> {
@@ -54,7 +52,8 @@ public class WorldEditGuiRuCommon implements ModInitializer {
                     }
 
                     String data =
-                            WorldEditSelectionService.getSelectionData(player);
+                            WorldEditSelectionService
+                                    .getSelectionBlocksData(player);
 
                     ServerPlayNetworking.send(
                             player,
@@ -63,7 +62,6 @@ public class WorldEditGuiRuCommon implements ModInitializer {
                 }
         );
 
-        // Тестовая команда
         CommandRegistrationCallback.EVENT.register(
                 (dispatcher, registryAccess, environment) -> {
 
