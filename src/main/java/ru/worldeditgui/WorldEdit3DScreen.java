@@ -21,7 +21,7 @@ public class WorldEdit3DScreen extends Screen {
 
     private final Screen parent;
 
-    private static String selectionData = "LOADING";
+    private static String status = "LOADING";
 
     private static int sizeX;
     private static int sizeY;
@@ -30,6 +30,11 @@ public class WorldEdit3DScreen extends Screen {
     private static String[] blockPalette = new String[0];
     private static int[] blockIds = new int[0];
 
+    private static int receivedBlocks;
+    private static int totalBlocks;
+    private static int receivedChunks;
+    private static int totalChunks;
+
     private static boolean blocksLoaded;
 
     public WorldEdit3DScreen(Screen parent) {
@@ -37,71 +42,115 @@ public class WorldEdit3DScreen extends Screen {
         this.parent = parent;
     }
 
-    public static void setSelectionData(String data) {
-        selectionData = data;
-        blocksLoaded = false;
-        blockPalette = new String[0];
-        blockIds = new int[0];
-
-        if (data == null || !data.startsWith("BLOCKS|")) {
+    public static void receiveData(String data) {
+        if (data == null) {
             return;
         }
 
         try {
-            String[] parts = data.split("\\|", 6);
-
-            if (parts.length != 6) {
-                throw new IllegalArgumentException("Неверный формат данных");
+            if (data.startsWith("ERR|")) {
+                status = data.substring(4);
+                blocksLoaded = false;
+                return;
             }
 
-            sizeX = Integer.parseInt(parts[1]);
-            sizeY = Integer.parseInt(parts[2]);
-            sizeZ = Integer.parseInt(parts[3]);
+            if (data.startsWith("META|")) {
+                String[] parts = data.split("\\|", 5);
 
-            if (sizeX <= 0 || sizeY <= 0 || sizeZ <= 0) {
-                throw new IllegalArgumentException("Неверные размеры");
+                if (parts.length != 5) {
+                    throw new IllegalArgumentException("Неверные метаданные");
+                }
+
+                sizeX = Integer.parseInt(parts[1]);
+                sizeY = Integer.parseInt(parts[2]);
+                sizeZ = Integer.parseInt(parts[3]);
+
+                long volume = (long) sizeX * sizeY * sizeZ;
+
+                if (volume <= 0 || volume > Integer.MAX_VALUE - 8L) {
+                    throw new IllegalArgumentException("Размер не поддерживается");
+                }
+
+                totalBlocks = (int) volume;
+                blockPalette = parts[4].split(";", -1);
+                blockIds = new int[totalBlocks];
+
+                receivedBlocks = 0;
+                receivedChunks = 0;
+                totalChunks = (totalBlocks + 511) / 512;
+
+                blocksLoaded = false;
+                status = "LOADING";
+                return;
             }
 
-            long expectedCount =
-                    (long) sizeX * sizeY * sizeZ;
+            if (data.startsWith("CHUNK|")) {
+                if (blockIds.length == 0) {
+                    return;
+                }
 
-            if (expectedCount > 20_000) {
-                throw new IllegalArgumentException("Слишком много блоков");
+                String[] parts = data.split("\\|", 3);
+
+                if (parts.length != 3) {
+                    throw new IllegalArgumentException("Неверный пакет блоков");
+                }
+
+                int chunkIndex = Integer.parseInt(parts[1]);
+                int start = chunkIndex * 512;
+
+                if (chunkIndex < 0 || start >= blockIds.length) {
+                    throw new IllegalArgumentException("Неверный номер части");
+                }
+
+                String[] ids = parts[2].split(",");
+
+                for (int i = 0; i < ids.length; i++) {
+                    int id = Integer.parseInt(ids[i]);
+
+                    if (id < 0 || id >= blockPalette.length) {
+                        throw new IllegalArgumentException("Неверный ID блока");
+                    }
+
+                    int target = start + i;
+
+                    if (target >= blockIds.length) {
+                        throw new IllegalArgumentException("Слишком много блоков");
+                    }
+
+                    blockIds[target] = id;
+                }
+
+                receivedBlocks += ids.length;
+                receivedChunks++;
+                status = "LOADING";
+                return;
             }
 
-            blockPalette = parts[4].split(";", -1);
+            if (data.startsWith("DONE|")) {
+                int expected = Integer.parseInt(data.substring(5));
 
-            String[] encodedIds = parts[5].split(",", -1);
-
-            if (encodedIds.length != expectedCount) {
-                throw new IllegalArgumentException(
-                        "Количество блоков не совпадает с размерами"
-                );
-            }
-
-            blockIds = new int[encodedIds.length];
-
-            for (int i = 0; i < encodedIds.length; i++) {
-                int id = Integer.parseInt(encodedIds[i]);
-
-                if (id < 0 || id >= blockPalette.length) {
+                if (expected != totalBlocks
+                        || receivedBlocks != totalBlocks) {
                     throw new IllegalArgumentException(
-                            "Некорректный номер блока"
+                            "Получены не все блоки"
                     );
                 }
 
-                blockIds[i] = id;
+                blocksLoaded = true;
+                status = "OK";
             }
-
-            blocksLoaded = true;
-            selectionData = "OK";
 
         } catch (Exception exception) {
             blocksLoaded = false;
-            selectionData = "ERR|Не удалось обработать блоки выделения.";
+            status = "ERR|Ошибка обработки данных блоков.";
 
             blockPalette = new String[0];
             blockIds = new int[0];
+
+            WorldEditGuiRuCommon.LOGGER.error(
+                    "Ошибка обработки данных 3D-редактора",
+                    exception
+            );
         }
     }
 
@@ -115,13 +164,20 @@ public class WorldEdit3DScreen extends Screen {
         Minecraft client = Minecraft.getInstance();
 
         if (client.player == null || client.getConnection() == null) {
-            selectionData = "ERR|Нет подключения к серверу.";
-            blocksLoaded = false;
+            status = "ERR|Нет подключения к серверу.";
             return;
         }
 
-        selectionData = "LOADING";
+        status = "LOADING";
         blocksLoaded = false;
+
+        blockPalette = new String[0];
+        blockIds = new int[0];
+
+        receivedBlocks = 0;
+        receivedChunks = 0;
+        totalBlocks = 0;
+        totalChunks = 0;
 
         ClientPlayNetworking.send(
                 new WorldEditPayloads.SelectionRequest("selection")
@@ -169,7 +225,6 @@ public class WorldEdit3DScreen extends Screen {
         graphics.drawString(font, "3D-РЕДАКТОР", 27, 22, TEXT);
         graphics.drawString(font, "WORLD EDIT GUI RU", 27, 36, SECONDARY);
 
-        // Область будущего 3D-просмотра
         int viewX = 30;
         int viewY = 75;
         int viewWidth = Math.max(100, width - 300);
@@ -194,14 +249,14 @@ public class WorldEdit3DScreen extends Screen {
         String message;
 
         if (blocksLoaded) {
-            message = "Блоки загружены! Следующий этап — 3D-рендеринг.";
-        } else if ("LOADING".equals(selectionData)) {
-            message = "Загрузка блоков с сервера...";
-        } else if (selectionData != null
-                && selectionData.startsWith("ERR|")) {
-            message = "Ошибка загрузки выделения";
+            message = "Блоки загружены. Следующий этап — 3D-рендеринг.";
+        } else if ("LOADING".equals(status)) {
+            message = "Загрузка блоков: "
+                    + receivedBlocks + " / " + totalBlocks;
         } else {
-            message = "Ожидание данных WorldEdit";
+            message = status.startsWith("ERR|")
+                    ? status.substring(4)
+                    : "Ожидание данных WorldEdit";
         }
 
         graphics.drawCenteredString(
@@ -212,29 +267,15 @@ public class WorldEdit3DScreen extends Screen {
                 SECONDARY
         );
 
-        // Правая панель
         int toolsX = width - 245;
 
-        graphics.drawString(
-                font,
-                "ИНСТРУМЕНТЫ",
-                toolsX,
-                80,
-                PURPLE
-        );
-
-        graphics.drawString(
-                font,
-                "Выделение WorldEdit",
-                toolsX,
-                103,
-                TEXT
-        );
+        graphics.drawString(font, "ИНСТРУМЕНТЫ", toolsX, 80, PURPLE);
+        graphics.drawString(font, "Выделение WorldEdit", toolsX, 103, TEXT);
 
         if (blocksLoaded) {
             graphics.drawString(
                     font,
-                    "Размеры: " + sizeX + " x " + sizeY + " x " + sizeZ,
+                    "Размер: " + sizeX + " x " + sizeY + " x " + sizeZ,
                     toolsX,
                     125,
                     SECONDARY
@@ -242,7 +283,7 @@ public class WorldEdit3DScreen extends Screen {
 
             graphics.drawString(
                     font,
-                    "Загружено: " + blockIds.length,
+                    "Блоков: " + receivedBlocks,
                     toolsX,
                     145,
                     PURPLE
@@ -250,7 +291,7 @@ public class WorldEdit3DScreen extends Screen {
 
             graphics.drawString(
                     font,
-                    "Видов блоков: " + blockPalette.length,
+                    "Видов: " + blockPalette.length,
                     toolsX,
                     163,
                     TEXT
@@ -258,58 +299,56 @@ public class WorldEdit3DScreen extends Screen {
 
             graphics.drawString(
                     font,
-                    "Палитра блоков готова",
+                    "Частей: " + receivedChunks,
                     toolsX,
-                    183,
+                    181,
                     SECONDARY
-            );
-
-        } else if (selectionData != null
-                && selectionData.startsWith("ERR|")) {
-
-            graphics.drawString(
-                    font,
-                    selectionData.substring(4),
-                    toolsX,
-                    125,
-                    0xFFFF7777
             );
 
         } else {
             graphics.drawString(
                     font,
-                    "Получение блоков...",
+                    "Частей: " + receivedChunks + " / " + totalChunks,
                     toolsX,
                     125,
                     SECONDARY
             );
         }
 
-        graphics.drawString(
-                font,
-                "Поворот: 0°",
-                toolsX,
-                220,
-                SECONDARY
-        );
+        graphics.drawString(font, "Поворот: 0°", toolsX, 220, SECONDARY);
+        graphics.drawString(font, "Отражение: нет", toolsX, 240, SECONDARY);
+        graphics.drawString(font, "Мир не изменён", toolsX, 270, 0xFF83C995);
 
-        graphics.drawString(
-                font,
-                "Отражение: нет",
-                toolsX,
-                240,
-                SECONDARY
-        );
+        // Прогресс загрузки
+        if (totalBlocks > 0 && !blocksLoaded) {
+            int barX = viewX + 20;
+            int barY = viewY + viewHeight - 35;
+            int barWidth = viewWidth - 40;
 
-        graphics.drawString(
-                font,
-                "Мир не изменён",
-                toolsX,
-                270,
-                0xFF83C995
-        );
+            graphics.fill(
+                    barX,
+                    barY,
+                    barX + barWidth,
+                    barY + 6,
+                    BORDER
+            );
 
-        // Обновить
+            int progressWidth = (int) (
+                    barWidth * Math.min(
+                            1.0,
+                            (double) receivedBlocks / totalBlocks
+                    )
+            );
+
+            graphics.fill(
+                    barX,
+                    barY,
+                    barX + progressWidth,
+                    barY + 6,
+                    PURPLE
+            );
+        }
+
         int refreshX = width - 245;
         int refreshY = height - 48;
 
@@ -335,7 +374,6 @@ public class WorldEdit3DScreen extends Screen {
                 TEXT
         );
 
-        // Назад
         int buttonX = width - 125;
         int buttonY = height - 48;
 
@@ -377,7 +415,6 @@ public class WorldEdit3DScreen extends Screen {
                     && event.x() <= refreshX + 105
                     && event.y() >= refreshY
                     && event.y() <= refreshY + 27) {
-
                 requestSelection();
                 return true;
             }
@@ -389,7 +426,6 @@ public class WorldEdit3DScreen extends Screen {
                     && event.x() <= buttonX + 100
                     && event.y() >= buttonY
                     && event.y() <= buttonY + 27) {
-
                 Minecraft.getInstance().setScreen(parent);
                 return true;
             }
