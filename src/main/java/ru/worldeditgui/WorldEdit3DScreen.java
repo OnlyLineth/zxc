@@ -286,12 +286,7 @@ public class WorldEdit3DScreen extends Screen {
             return result;
         }
 
-        int step = Math.max(
-                1,
-                (int) Math.ceil(
-                        (double) blockIds.length / MAX_RENDER_BLOCKS
-                )
-        );
+        int step = 1;
 
         double cosYaw = Math.cos(cameraYaw);
         double sinYaw = Math.sin(cameraYaw);
