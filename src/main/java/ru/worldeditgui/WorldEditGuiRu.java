@@ -26,11 +26,14 @@ public class WorldEditGuiRu implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
 
-        // Получение данных выделения от сервера
         ClientPlayNetworking.registerGlobalReceiver(
                 WorldEditPayloads.SelectionResponse.TYPE,
                 (payload, context) ->
-                        WorldEdit3DScreen.setSelectionData(payload.data())
+                        context.client().execute(
+                                () -> WorldEdit3DScreen.receiveData(
+                                        payload.data()
+                                )
+                        )
         );
 
         openMenuKey = KeyBindingHelper.registerKeyBinding(
@@ -59,7 +62,6 @@ public class WorldEditGuiRu implements ClientModInitializer {
                         dispatcher.register(
                                 ClientCommandManager.literal("wegui")
                                         .executes(context -> {
-
                                             Minecraft client =
                                                     context.getSource().getClient();
 
