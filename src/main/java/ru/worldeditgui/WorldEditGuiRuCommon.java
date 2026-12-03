@@ -51,14 +51,7 @@ public class WorldEditGuiRuCommon implements ModInitializer {
                         return;
                     }
 
-                    String data =
-                            WorldEditSelectionService
-                                    .getSelectionBlocksData(player);
-
-                    ServerPlayNetworking.send(
-                            player,
-                            new WorldEditPayloads.SelectionResponse(data)
-                    );
+                    WorldEditSelectionService.sendSelectionBlocks(player);
                 }
         );
 
@@ -69,27 +62,13 @@ public class WorldEditGuiRuCommon implements ModInitializer {
                             Commands.literal("wegui3dtest")
                                     .executes(context -> {
 
-                                        if (!FabricLoader.getInstance()
-                                                .isModLoaded("worldedit")) {
-
-                                            context.getSource().sendFailure(
-                                                    Component.literal(
-                                                            "WorldEdit не установлен на сервере."
-                                                    )
-                                            );
-
-                                            return 0;
-                                        }
-
                                         if (!(context.getSource().getEntity()
                                                 instanceof ServerPlayer player)) {
-
                                             context.getSource().sendFailure(
                                                     Component.literal(
                                                             "Команду может выполнить только игрок."
                                                     )
                                             );
-
                                             return 0;
                                         }
 
