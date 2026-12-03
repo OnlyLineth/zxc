@@ -1,14 +1,20 @@
+
 {
   "schemaVersion": 1,
   "id": "worldedit_gui_ru",
   "version": "${version}",
   "name": "WorldEdit GUI RU",
-  "description": "Русский графический интерфейс управления WorldEdit.",
+  "description": "Русский графический интерфейс управления WorldEdit с 3D-редактором.",
   "authors": ["WorldEdit GUI RU"],
   "license": "MIT",
-  "environment": "client",
+  "environment": "*",
   "entrypoints": {
-    "client": ["ru.worldeditgui.WorldEditGuiRu"]
+    "main": [
+      "ru.worldeditgui.WorldEditGuiRuCommon"
+    ],
+    "client": [
+      "ru.worldeditgui.WorldEditGuiRu"
+    ]
   },
   "depends": {
     "fabricloader": ">=0.18.1",
@@ -17,6 +23,6 @@
     "fabric-api": "*"
   },
   "suggests": {
-    "worldedit": "*"
+    "worldedit": ">=7.4.2"
   }
 }
